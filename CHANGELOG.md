@@ -2,6 +2,12 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.2.0](https://github.com/cjprinse/marstek-helm/compare/1e1d3ae60dee434cbf11e9d483cf51292acda7f4..v0.2.0) - 2026-12-01
+#### Miscellaneous Chores
+- optimize cog - ([1e1d3ae](https://github.com/cjprinse/marstek-helm/commit/1e1d3ae60dee434cbf11e9d483cf51292acda7f4)) - Christ-Jan Prinse
+
+- - -
+
 ## [v0.1.0](https://github.com/cjprinse/marstek-helm/compare/e35268ee9dda22289ecd96972b79d85a4be6bda0..v0.1.0) - 2026-12-01
 #### Features
 - initial marstek chart - ([e35268e](https://github.com/cjprinse/marstek-helm/commit/e35268ee9dda22289ecd96972b79d85a4be6bda0)) - Christ-Jan Prinse

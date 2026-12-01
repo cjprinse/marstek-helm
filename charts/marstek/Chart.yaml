@@ -5,7 +5,7 @@ description: >-
   Marstek offline endpoint, hm2mqtt, hame-relay, Mosquitto and marsemu.
 type: application
 # Set by cocogitto on release (see cog.toml); do not edit by hand.
-version: 0.1.0
+version: 0.2.0
 kubeVersion: ">=1.25.0-0"
 home: https://github.com/cjprinse/marstek-helm
 sources:
