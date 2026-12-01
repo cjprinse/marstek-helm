@@ -8,7 +8,15 @@ pre_bump_hooks = [
   "sed -i.bak -E 's/^version: .*/version: {{version}}/' charts/marstek/Chart.yaml && rm -f charts/marstek/Chart.yaml.bak",
   "helm lint charts/marstek -f charts/marstek/ci/default-values.yaml",
 ]
-post_bump_hooks = []
+
+post_bump_hooks = [
+  "git push --atomic origin HEAD:main v{{version}}",
+  "mkdir -p dist",
+  "helm package charts/marstek --version {{version}} --destination dist",
+  "helm push dist/marstek-{{version}}.tgz oci://ghcr.io/cjprinse/charts",
+  "cog changelog --at v{{version}} > dist/release-notes.md",
+  "gh release create v{{version}} dist/marstek-{{version}}.tgz --repo cjprinse/marstek-helm --title v{{version}} --notes-file dist/release-notes.md --verify-tag",
+]
 
 [changelog]
 path = "CHANGELOG.md"
