@@ -1,0 +1,49 @@
+suite: astrameter
+templates:
+  - templates/astrameter/astrameter.yaml
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: runs on the host network
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal: {path: spec.template.spec.hostNetwork, value: true}
+      - equal: {path: spec.template.spec.dnsPolicy, value: ClusterFirstWithHostNet}
+      - equal: {path: spec.strategy.type, value: Recreate}
+      - equal:
+          path: spec.template.spec.containers[0].command
+          value: [astrameter, -c, /app/config/config.ini]
+  - it: stores the inline config in a Secret
+    documentSelector: {path: kind, value: Secret}
+    asserts:
+      - matchRegex: {path: 'stringData["config.ini"]', pattern: "DEVICE_TYPE = ct002"}
+  - it: seeds from an existing Secret and creates none
+    set:
+      astrameter.config: ""
+      astrameter.existingSecret: my-astra
+      astrameter.existingSecretKey: ini
+    asserts:
+      - containsDocument: {kind: Secret, apiVersion: v1}
+        not: true
+      - equal:
+          path: spec.template.spec.volumes[0].secret
+          value: {secretName: my-astra, items: [{key: ini, path: config.ini}]}
+        documentSelector: {path: kind, value: Deployment}
+  - it: uses an existing claim without creating a PVC
+    set:
+      astrameter.persistence.existingClaim: astra-pvc
+    asserts:
+      - containsDocument: {kind: PersistentVolumeClaim, apiVersion: v1}
+        not: true
+      - equal:
+          path: spec.template.spec.volumes[1].persistentVolumeClaim.claimName
+          value: astra-pvc
+        documentSelector: {path: kind, value: Deployment}
+  - it: passes the overwrite flag to the seed container
+    set:
+      astrameter.overwrite: true
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal:
+          path: spec.template.spec.initContainers[0].env[0].value
+          value: "true"

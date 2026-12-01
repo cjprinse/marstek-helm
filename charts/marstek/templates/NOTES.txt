@@ -1,0 +1,28 @@
+{{- $full := include "marstek.fullname" . }}
+Marstek stack "{{ .Release.Name }}" is installed in namespace {{ .Release.Namespace }}.
+{{ if .Values.astrameter.enabled }}
+AstraMeter
+  {{- if .Values.astrameter.hostNetwork }}
+  Runs on the host network of its node. Dashboard (no login, keep it in your LAN):
+    http://<node-ip>:{{ .Values.astrameter.webPort }}/
+  {{- else }}
+  WARNING: hostNetwork is off, so batteries will not find the meter via UDP broadcast.
+  {{- end }}
+  Switch the battery to "Self-Adaptation" mode to use it.
+{{ end }}
+{{- if .Values.offlineEndpoint.enabled }}
+Marstek offline endpoint
+  {{- if .Values.offlineEndpoint.hostNetwork }}
+  Listens on ports 80/443 of its node.
+  {{- else }}
+  Service IP: kubectl -n {{ .Release.Namespace }} get svc {{ $full }}-offline-endpoint
+  {{- end }}
+  Point your DNS at that IP:
+    address=/marstekcloud.com/<ip>
+    address=/hamedata.com/<ip>
+  Web interface setup code:
+    kubectl -n {{ .Release.Namespace }} logs deploy/{{ $full }}-offline-endpoint | grep SETUP
+{{ end }}
+{{- if .Values.mosquitto.enabled }}
+Mosquitto: mqtt://{{ $full }}-mosquitto.{{ .Release.Namespace }}:{{ .Values.mosquitto.service.port }} (in-cluster)
+{{ end }}

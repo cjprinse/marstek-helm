@@ -1,0 +1,61 @@
+suite: hm2mqtt
+templates:
+  - templates/hm2mqtt/hm2mqtt.yaml
+values:
+  - ../ci/default-values.yaml
+set:
+  hm2mqtt.enabled: true
+  hm2mqtt.mqtt.brokerUrl: mqtt://broker:1883
+  hm2mqtt.devices:
+    - {type: HMA-1, mac: "00:1A:2B:3C:4D:5E"}
+    - {type: VNSE3-0, mac: 001a2b3c4d5f}
+tests:
+  - it: renders one DEVICE_n per device with a normalised MAC
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: DEVICE_0, value: "HMA-1:001a2b3c4d5e"}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: DEVICE_1, value: "VNSE3-0:001a2b3c4d5f"}
+  - it: fails without devices
+    set:
+      hm2mqtt.devices: []
+    asserts:
+      - failedTemplate:
+          errorPattern: "add at least one entry to hm2mqtt.devices"
+  - it: fails without a broker
+    set:
+      hm2mqtt.mqtt.brokerUrl: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "hm2mqtt.mqtt.brokerUrl is required"
+  - it: defaults to the in-chart Mosquitto
+    set:
+      hm2mqtt.mqtt.brokerUrl: ""
+      mosquitto.enabled: true
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MQTT_BROKER_URL, value: "mqtt://RELEASE-NAME-marstek-mosquitto:1883"}
+  - it: reads credentials from an existing Secret
+    set:
+      hm2mqtt.mqtt.existingSecret: mqtt-creds
+    asserts:
+      - containsDocument: {kind: Secret, apiVersion: v1}
+        not: true
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: MQTT_PASSWORD
+            valueFrom: {secretKeyRef: {name: mqtt-creds, key: password}}
+        documentSelector: {path: kind, value: Deployment}
+  - it: exposes the proxy on its own Service
+    set:
+      hm2mqtt.proxy.enabled: true
+    documentSelector: {path: kind, value: Service}
+    asserts:
+      - equal: {path: metadata.name, value: RELEASE-NAME-marstek-hm2mqtt-proxy}
+      - equal: {path: 'spec.ports[0].port', value: 1890}

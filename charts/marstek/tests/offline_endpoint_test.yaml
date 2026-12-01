@@ -1,0 +1,41 @@
+suite: offline-endpoint
+templates:
+  - templates/offline-endpoint/offline-endpoint.yaml
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: sets the time zone and disables the MQTT probe
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: TZ, value: Europe/Amsterdam}
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content: {name: MQTT_PORT, value: "0"}
+  - it: exposes 80/443/8443 on a fixed LoadBalancer IP
+    set:
+      offlineEndpoint.service.loadBalancerIP: 192.168.1.60
+    documentSelector: {path: kind, value: Service}
+    asserts:
+      - equal: {path: spec.type, value: LoadBalancer}
+      - equal: {path: spec.loadBalancerIP, value: 192.168.1.60}
+      - lengthEqual: {path: spec.ports, count: 3}
+  - it: adds the MQTT probe port when asked
+    set:
+      offlineEndpoint.mqttProbe: true
+    documentSelector: {path: kind, value: Service}
+    asserts:
+      - contains:
+          path: spec.ports
+          content: {name: mqtt-probe, port: 8883, targetPort: mqtt-probe, protocol: TCP}
+  - it: drops the Service with hostNetwork
+    set:
+      offlineEndpoint.hostNetwork: true
+    asserts:
+      - containsDocument: {kind: Service, apiVersion: v1}
+        not: true
+  - it: creates PVCs for data and certs
+    asserts:
+      - containsDocument: {kind: PersistentVolumeClaim, apiVersion: v1, name: RELEASE-NAME-marstek-offline-endpoint-data, any: true}
+      - containsDocument: {kind: PersistentVolumeClaim, apiVersion: v1, name: RELEASE-NAME-marstek-offline-endpoint-certs, any: true}

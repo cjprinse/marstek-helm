@@ -1,0 +1,70 @@
+{{- with .Values.marsemu }}
+{{- if .enabled }}
+{{- $name := include "marstek.componentName" (dict "root" $ "component" "marsemu") }}
+{{- $ctx := dict "root" $ "component" "marsemu" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "marstek.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "marstek.selectorLabels" $ctx | nindent 8 }}
+      {{- include "marstek.podAnnotations" . | nindent 6 }}
+    spec:
+      {{- include "marstek.podCommon" (dict "root" $ "cfg" .) | nindent 6 }}
+      containers:
+        - name: marsemu
+          {{- include "marstek.containerCommon" . | nindent 10 }}
+          {{- with .args }}
+          args:
+            {{- toYaml . | nindent 12 }}
+          {{- end }}
+          ports:
+            - name: ui
+              containerPort: 8080
+              protocol: TCP
+            - name: power
+              containerPort: 8090
+              protocol: TCP
+          volumeMounts:
+            - name: firmware
+              mountPath: /firmware
+      volumes:
+        {{- include "marstek.pvcVolume" (dict "volume" "firmware" "name" (printf "%s-firmware" $name) "p" .firmware) | nindent 8 }}
+{{- include "marstek.pvc" (dict "root" $ "component" "marsemu" "name" (printf "%s-firmware" $name) "p" .firmware) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+  {{- with .service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .service.type }}
+  selector:
+    {{- include "marstek.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: ui
+      port: 8080
+      targetPort: ui
+      protocol: TCP
+    - name: power
+      port: 8090
+      targetPort: power
+      protocol: TCP
+{{- end }}
+{{- end }}

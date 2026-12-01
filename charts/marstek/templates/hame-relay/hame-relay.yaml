@@ -1,0 +1,85 @@
+{{- with .Values.hameRelay }}
+{{- if .enabled }}
+{{- $name := include "marstek.componentName" (dict "root" $ "component" "hame-relay") }}
+{{- $ctx := dict "root" $ "component" "hame-relay" }}
+{{- if and (not .config) (not .existingSecret) }}
+{{- fail "hame-relay: set hameRelay.config or hameRelay.existingSecret" }}
+{{- end }}
+{{- if not .existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+type: Opaque
+stringData:
+  config.json: {{ .config | toPrettyJson | quote }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "marstek.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "marstek.selectorLabels" $ctx | nindent 8 }}
+      annotations:
+        checksum/config: {{ .config | toJson | sha256sum }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "marstek.podCommon" (dict "root" $ "cfg" .) | nindent 6 }}
+      containers:
+        - name: hame-relay
+          {{- include "marstek.containerCommon" . | nindent 10 }}
+          env:
+            - name: CONFIG_PATH
+              value: /app/config/config.json
+            - name: LOG_LEVEL
+              value: {{ .logLevel | quote }}
+            {{- with .extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: health
+              containerPort: 8080
+              protocol: TCP
+          {{- if .probes.enabled }}
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: health
+            periodSeconds: 30
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: health
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            timeoutSeconds: 3
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+              readOnly: true
+      volumes:
+        - name: config
+          secret:
+            secretName: {{ default $name .existingSecret }}
+            items:
+              - key: {{ ternary .existingSecretKey "config.json" (not (empty .existingSecret)) }}
+                path: config.json
+{{- end }}
+{{- end }}

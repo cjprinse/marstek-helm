@@ -1,0 +1,124 @@
+{{- with .Values.hm2mqtt }}
+{{- if .enabled }}
+{{- $name := include "marstek.componentName" (dict "root" $ "component" "hm2mqtt") }}
+{{- $ctx := dict "root" $ "component" "hm2mqtt" }}
+{{- if not .devices }}
+{{- fail "hm2mqtt: add at least one entry to hm2mqtt.devices (type + mac)" }}
+{{- end }}
+{{- $secretName := default $name .mqtt.existingSecret }}
+{{- $hasCreds := or .mqtt.existingSecret .mqtt.username .mqtt.password }}
+{{- if and (not .mqtt.existingSecret) (or .mqtt.username .mqtt.password) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+type: Opaque
+stringData:
+  {{ .mqtt.usernameKey }}: {{ .mqtt.username | quote }}
+  {{ .mqtt.passwordKey }}: {{ .mqtt.password | quote }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "marstek.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "marstek.selectorLabels" $ctx | nindent 8 }}
+      {{- include "marstek.podAnnotations" . | nindent 6 }}
+    spec:
+      {{- include "marstek.podCommon" (dict "root" $ "cfg" .) | nindent 6 }}
+      containers:
+        - name: hm2mqtt
+          {{- include "marstek.containerCommon" . | nindent 10 }}
+          env:
+            - name: MQTT_BROKER_URL
+              value: {{ include "marstek.mqttBrokerUrl" $ | quote }}
+            {{- if $hasCreds }}
+            - name: MQTT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ .mqtt.usernameKey }}
+            - name: MQTT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ .mqtt.passwordKey }}
+            {{- end }}
+            {{- range $i, $d := .devices }}
+            {{- if or (not $d.type) (not $d.mac) }}
+            {{- fail (printf "hm2mqtt.devices[%d]: type and mac are required" $i) }}
+            {{- end }}
+            - name: DEVICE_{{ $i }}
+              value: {{ printf "%s:%s" $d.type ($d.mac | lower | replace ":" "") | quote }}
+            {{- end }}
+            {{- if .proxy.enabled }}
+            - name: MQTT_PROXY_ENABLED
+              value: "true"
+            - name: MQTT_PROXY_PORT
+              value: {{ .proxy.port | quote }}
+            {{- end }}
+            {{- if ne (toString .persistence.enabled) "false" }}
+            - name: HM2MQTT_DATA_DIR
+              value: /data
+            {{- end }}
+            {{- range $k, $v := .env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+            {{- with .extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .proxy.enabled }}
+          ports:
+            - name: mqtt-proxy
+              containerPort: {{ .proxy.port }}
+              protocol: TCP
+          {{- end }}
+          {{- if ne (toString .persistence.enabled) "false" }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+          {{- end }}
+      {{- if ne (toString .persistence.enabled) "false" }}
+      volumes:
+        {{- include "marstek.pvcVolume" (dict "volume" "data" "name" $name "p" .persistence) | nindent 8 }}
+      {{- end }}
+{{- include "marstek.pvc" (dict "root" $ "component" "hm2mqtt" "name" $name "p" .persistence) }}
+{{- if .proxy.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}-proxy
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+  {{- with .proxy.service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- include "marstek.serviceSpec" .proxy.service | nindent 2 }}
+  selector:
+    {{- include "marstek.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: mqtt-proxy
+      port: {{ .proxy.port }}
+      targetPort: mqtt-proxy
+      protocol: TCP
+{{- end }}
+{{- end }}
+{{- end }}

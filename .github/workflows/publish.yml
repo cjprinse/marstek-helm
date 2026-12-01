@@ -1,0 +1,61 @@
+name: Publish chart
+
+# Packages the chart and pushes it to GHCR as an OCI artifact.
+# Runs on a manually pushed v* tag, or is called by the Release workflow.
+on:
+  push:
+    tags: ["v*.*.*"]
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  HELM_VERSION: v4.3.2
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Resolve tag
+        id: tag
+        env:
+          TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "invalid tag: $TAG"; exit 1;; esac
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "version=${TAG#v}" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.tag.outputs.tag }}
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Package
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+        run: |
+          helm lint --strict charts/marstek -f charts/marstek/ci/default-values.yaml
+          helm package charts/marstek --version "$VERSION" --destination dist
+      - name: Push to GHCR
+        env:
+          VERSION: ${{ steps.tag.outputs.version }}
+          OWNER: ${{ github.repository_owner }}
+          ACTOR: ${{ github.actor }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          owner=$(echo "$OWNER" | tr '[:upper:]' '[:lower:]')
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$ACTOR" --password-stdin
+          helm push "dist/marstek-${VERSION}.tgz" "oci://ghcr.io/${owner}/charts"
+          {
+            echo "Published \`oci://ghcr.io/${owner}/charts/marstek\` version \`${VERSION}\`"
+            echo
+            echo '```'
+            echo "helm install marstek oci://ghcr.io/${owner}/charts/marstek --version ${VERSION} -f values.yaml"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

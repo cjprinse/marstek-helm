@@ -1,0 +1,20 @@
+suite: defaults
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: fails without an AstraMeter config
+    set:
+      astrameter.config: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "astrameter: set astrameter.config"
+    template: templates/astrameter/astrameter.yaml
+  - it: renders nothing for disabled components
+    templates:
+      - templates/hm2mqtt/hm2mqtt.yaml
+      - templates/hame-relay/hame-relay.yaml
+      - templates/mosquitto/mosquitto.yaml
+      - templates/marsemu/marsemu.yaml
+    asserts:
+      - hasDocuments:
+          count: 0

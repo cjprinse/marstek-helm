@@ -1,0 +1,143 @@
+{{- with .Values.mosquitto }}
+{{- if .enabled }}
+{{- $name := include "marstek.componentName" (dict "root" $ "component" "mosquitto") }}
+{{- $ctx := dict "root" $ "component" "mosquitto" }}
+{{- $persist := ne (toString .persistence.enabled) "false" }}
+{{- if and .auth.enabled (not .auth.passwords) (not .auth.existingSecret) }}
+{{- fail "mosquitto: set mosquitto.auth.passwords (mosquitto_passwd output) or mosquitto.auth.existingSecret, or disable auth" }}
+{{- end }}
+{{- $conf := printf "listener %v\nallow_anonymous %t\n" .service.port (not .auth.enabled) }}
+{{- if .auth.enabled }}
+{{- $conf = printf "%spassword_file /mosquitto/auth/passwords\n" $conf }}
+{{- end }}
+{{- $conf = printf "%spersistence %t\npersistence_location /mosquitto/data/\nlog_dest stdout\n" $conf $persist }}
+{{- with .extraConfig }}
+{{- $conf = printf "%s%s\n" $conf . }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+data:
+  mosquitto.conf: |
+    {{- $conf | nindent 4 }}
+---
+{{- if and .auth.enabled (not .auth.existingSecret) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+type: Opaque
+stringData:
+  passwords: |
+    {{- .auth.passwords | nindent 4 }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "marstek.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "marstek.selectorLabels" $ctx | nindent 8 }}
+      annotations:
+        checksum/config: {{ printf "%s%s" $conf .auth.passwords | sha256sum }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "marstek.podCommon" (dict "root" $ "cfg" .) | nindent 6 }}
+      {{- if .auth.enabled }}
+      # Mosquitto refuses a password file that is not owned by its own user.
+      initContainers:
+        - name: auth
+          {{- include "marstek.containerCommon" . | nindent 10 }}
+          command:
+            - sh
+            - -c
+            - cp /seed/passwords /mosquitto/auth/passwords && chown -R mosquitto:mosquitto /mosquitto/auth && chmod 0700 /mosquitto/auth && chmod 0600 /mosquitto/auth/passwords
+          volumeMounts:
+            - name: auth-seed
+              mountPath: /seed
+              readOnly: true
+            - name: auth
+              mountPath: /mosquitto/auth
+      {{- end }}
+      containers:
+        - name: mosquitto
+          {{- include "marstek.containerCommon" . | nindent 10 }}
+          ports:
+            - name: mqtt
+              containerPort: {{ .service.port }}
+              protocol: TCP
+          readinessProbe:
+            tcpSocket:
+              port: mqtt
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: mqtt
+            initialDelaySeconds: 10
+            periodSeconds: 30
+          volumeMounts:
+            - name: config
+              mountPath: /mosquitto/config/mosquitto.conf
+              subPath: mosquitto.conf
+            - name: data
+              mountPath: /mosquitto/data
+            {{- if .auth.enabled }}
+            - name: auth
+              mountPath: /mosquitto/auth
+            {{- end }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ $name }}
+        {{- include "marstek.pvcVolume" (dict "volume" "data" "name" $name "p" .persistence) | nindent 8 }}
+        {{- if .auth.enabled }}
+        - name: auth-seed
+          secret:
+            secretName: {{ default $name .auth.existingSecret }}
+            items:
+              - key: {{ ternary .auth.existingSecretKey "passwords" (not (empty .auth.existingSecret)) }}
+                path: passwords
+        - name: auth
+          emptyDir: {}
+        {{- end }}
+{{- include "marstek.pvc" (dict "root" $ "component" "mosquitto" "name" $name "p" .persistence) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+  {{- with .service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- include "marstek.serviceSpec" .service | nindent 2 }}
+  selector:
+    {{- include "marstek.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: mqtt
+      port: {{ .service.port }}
+      targetPort: mqtt
+      protocol: TCP
+{{- end }}
+{{- end }}

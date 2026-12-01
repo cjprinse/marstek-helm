@@ -1,0 +1,270 @@
+# Default values for the marstek chart.
+# Every component can be switched on or off with `<component>.enabled`.
+
+global:
+  # Local time zone. The offline endpoint answers the battery's time request in
+  # this zone, exactly as the real Marstek server does.
+  timezone: Europe/Amsterdam
+
+nameOverride: ""
+fullnameOverride: ""
+imagePullSecrets: []
+# Extra labels added to every resource.
+commonLabels: {}
+
+# -----------------------------------------------------------------------------
+# AstraMeter: emulates a smart meter (CT002/CT003, Shelly) for Marstek batteries
+# so they follow your own grid measurement in "Self-Adaptation" mode.
+# https://github.com/tomquist/AstraMeter
+# -----------------------------------------------------------------------------
+astrameter:
+  enabled: true
+  image:
+    repository: ghcr.io/tomquist/astrameter
+    tag: "2.5.0"
+    pullPolicy: IfNotPresent
+  logLevel: info
+  # Marstek devices find the meter through UDP broadcasts, which do not cross
+  # the pod network. Keep this on and pin the pod to a node in the battery's LAN.
+  hostNetwork: true
+  # Contents of config.ini (see config.ini.example in the AstraMeter repo).
+  # Stored in a Secret, since it often holds credentials of your power source.
+  config: ""
+  # Use an existing Secret instead of `config`.
+  existingSecret: ""
+  existingSecretKey: config.ini
+  # The dashboard can edit config.ini. With persistence the edited file is kept
+  # and the Secret only seeds it on first start. Set overwrite to true to copy
+  # the Secret over it on every start (GitOps style; dashboard edits are lost).
+  overwrite: false
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    size: 64Mi
+  # Dashboard and health check port (fixed in AstraMeter).
+  webPort: 52500
+  # Optional Service for the dashboard. With hostNetwork it is also reachable on
+  # http://<node-ip>:52500 (no authentication: keep it inside your LAN).
+  service:
+    enabled: false
+    type: ClusterIP
+    annotations: {}
+  probes:
+    enabled: true
+  extraEnv: []
+  resources: {}
+  podAnnotations: {}
+  # The image runs as the system user "astra" (uid/gid 999).
+  podSecurityContext:
+    fsGroup: 999
+  securityContext: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# Marstek offline endpoint: answers the telemetry upload and time request of a
+# Marstek Venus, so the firmware stops resetting its network chip (v150) or
+# rebooting (v151) when the cloud is unreachable. Point DNS for
+# marstekcloud.com and hamedata.com at the Service IP.
+# https://github.com/sphings79/Marstek-offline-endpoint
+# -----------------------------------------------------------------------------
+offlineEndpoint:
+  enabled: true
+  image:
+    repository: ghcr.io/sphings79/marstek-offline-endpoint
+    tag: v2.0.2
+    pullPolicy: IfNotPresent
+  # Alternative to a LoadBalancer IP: bind ports 80/443/8443 on the node itself.
+  hostNetwork: false
+  # Log-only MQTT probe on 8883. Leave off in normal operation: the device
+  # retries an accepted-then-dropped connection every 5.5 s.
+  mqttProbe: false
+  web:
+    # Expose the web interface (own login, setup code in the container log).
+    expose: true
+    port: 8443
+  # Extra settings as key/value, e.g. ACCEPT_ALL: "0", PING: "1".
+  env: {}
+  extraEnv: []
+  service:
+    # The battery must reach this IP on 80 and 443, so it needs a LAN address
+    # (MetalLB, kube-vip, ...).
+    type: LoadBalancer
+    loadBalancerIP: ""
+    externalTrafficPolicy: ""
+    annotations: {}
+  persistence:
+    data:
+      enabled: true
+      existingClaim: ""
+      storageClass: ""
+      accessModes: [ReadWriteOnce]
+      size: 1Gi
+    certs:
+      enabled: true
+      existingClaim: ""
+      storageClass: ""
+      accessModes: [ReadWriteOnce]
+      size: 16Mi
+  probes:
+    enabled: true
+  resources: {}
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# hm2mqtt: turns the battery's MQTT messages into Home Assistant entities.
+# https://github.com/tomquist/hm2mqtt
+# -----------------------------------------------------------------------------
+hm2mqtt:
+  enabled: false
+  image:
+    repository: ghcr.io/tomquist/hm2mqtt
+    tag: "1.11.1"
+    pullPolicy: IfNotPresent
+  mqtt:
+    # Defaults to the in-chart Mosquitto when that is enabled.
+    brokerUrl: ""
+    username: ""
+    password: ""
+    # Existing Secret with the username and password.
+    existingSecret: ""
+    usernameKey: username
+    passwordKey: password
+  # Devices to poll; rendered as DEVICE_0, DEVICE_1, ...
+  # - type: HMA-1
+  #   mac: 001a2b3c4d5e
+  devices: []
+  # Extra settings as key/value, e.g. POLL_CELL_DATA: "true".
+  env: {}
+  extraEnv: []
+  # MQTT proxy for several B2500s on firmware 226.5/108.7 (client-ID conflict).
+  # The batteries connect to it, so it gets its own LAN-reachable Service.
+  proxy:
+    enabled: false
+    port: 1890
+    service:
+      type: LoadBalancer
+      loadBalancerIP: ""
+      annotations: {}
+  persistence:
+    enabled: false
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    size: 64Mi
+  resources: {}
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# hame-relay: bridges the Marstek cloud and your local MQTT broker, so the
+# official app and local automation work side by side.
+# https://github.com/tomquist/hame-relay
+# -----------------------------------------------------------------------------
+hameRelay:
+  enabled: false
+  image:
+    repository: ghcr.io/tomquist/hame-relay
+    tag: "1.5.3"
+    pullPolicy: IfNotPresent
+  logLevel: info
+  # config.json as YAML; holds your Marstek account password, stored as Secret.
+  # config:
+  #   broker_url: mqtt://user:pass@broker:1883
+  #   username: you@example.com
+  #   password: secret
+  config: {}
+  # Existing Secret with config.json instead of `config`.
+  existingSecret: ""
+  existingSecretKey: config.json
+  probes:
+    enabled: true
+  extraEnv: []
+  resources: {}
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# Mosquitto: MQTT broker for hm2mqtt/hame-relay and the batteries, if you do
+# not already have one.
+# -----------------------------------------------------------------------------
+mosquitto:
+  enabled: false
+  image:
+    repository: eclipse-mosquitto
+    tag: 2.1.4-alpine
+    pullPolicy: IfNotPresent
+  auth:
+    enabled: true
+    # Contents of a password file made with `mosquitto_passwd -c passwords <user>`.
+    passwords: ""
+    # Existing Secret with the password file instead of `passwords`.
+    existingSecret: ""
+    existingSecretKey: passwords
+  # Appended to the generated mosquitto.conf.
+  extraConfig: ""
+  service:
+    # Batteries connect to the broker, so it needs a LAN address.
+    type: LoadBalancer
+    port: 1883
+    loadBalancerIP: ""
+    annotations: {}
+  persistence:
+    enabled: true
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    size: 256Mi
+  resources: {}
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
+# marsemu: runs real Marstek firmware in an emulator (testing only). It ships no
+# firmware: put your own images on the firmware volume.
+# https://github.com/tomquist/marsemu
+# -----------------------------------------------------------------------------
+marsemu:
+  enabled: false
+  image:
+    repository: ghcr.io/tomquist/marsemu
+    # The project only publishes a moving "main" tag.
+    tag: main
+    pullPolicy: Always
+  # Arguments for `marsemu`, run in /firmware.
+  args: [ui, --host, 0.0.0.0]
+  firmware:
+    existingClaim: ""
+    storageClass: ""
+    accessModes: [ReadWriteOnce]
+    size: 1Gi
+  service:
+    type: ClusterIP
+    annotations: {}
+  resources: {}
+  podAnnotations: {}
+  podSecurityContext: {}
+  securityContext: {}
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}

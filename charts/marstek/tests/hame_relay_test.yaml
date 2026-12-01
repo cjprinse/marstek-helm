@@ -1,0 +1,18 @@
+suite: hame-relay
+templates:
+  - templates/hame-relay/hame-relay.yaml
+values:
+  - ../ci/default-values.yaml
+set:
+  hameRelay.enabled: true
+tests:
+  - it: fails without config
+    asserts:
+      - failedTemplate:
+          errorPattern: "set hameRelay.config or hameRelay.existingSecret"
+  - it: renders config.json into a Secret
+    set:
+      hameRelay.config: {broker_url: "mqtt://b:1883", username: a@b.c, password: x}
+    documentSelector: {path: kind, value: Secret}
+    asserts:
+      - matchRegex: {path: 'stringData["config.json"]', pattern: '"broker_url": "mqtt://b:1883"'}

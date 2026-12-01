@@ -1,0 +1,121 @@
+{{- with .Values.offlineEndpoint }}
+{{- if .enabled }}
+{{- $name := include "marstek.componentName" (dict "root" $ "component" "offline-endpoint") }}
+{{- $ctx := dict "root" $ "component" "offline-endpoint" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "marstek.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "marstek.selectorLabels" $ctx | nindent 8 }}
+      {{- include "marstek.podAnnotations" . | nindent 6 }}
+    spec:
+      {{- if .hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      {{- include "marstek.podCommon" (dict "root" $ "cfg" .) | nindent 6 }}
+      containers:
+        - name: offline-endpoint
+          {{- include "marstek.containerCommon" . | nindent 10 }}
+          env:
+            - name: TZ
+              value: {{ $.Values.global.timezone | quote }}
+            - name: MQTT_PORT
+              value: {{ ternary "8883" "0" .mqttProbe | quote }}
+            - name: WEB_PORT
+              value: {{ .web.port | quote }}
+            {{- range $k, $v := .env }}
+            - name: {{ $k }}
+              value: {{ $v | quote }}
+            {{- end }}
+            {{- with .extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: https
+              containerPort: 443
+              protocol: TCP
+            - name: http
+              containerPort: 80
+              protocol: TCP
+            - name: web
+              containerPort: {{ .web.port }}
+              protocol: TCP
+            {{- if .mqttProbe }}
+            - name: mqtt-probe
+              containerPort: 8883
+              protocol: TCP
+            {{- end }}
+          {{- if .probes.enabled }}
+          readinessProbe:
+            tcpSocket:
+              port: https
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: https
+            initialDelaySeconds: 15
+            periodSeconds: 30
+          {{- end }}
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: certs
+              mountPath: /certs
+      volumes:
+        {{- include "marstek.pvcVolume" (dict "volume" "data" "name" (printf "%s-data" $name) "p" .persistence.data) | nindent 8 }}
+        {{- include "marstek.pvcVolume" (dict "volume" "certs" "name" (printf "%s-certs" $name) "p" .persistence.certs) | nindent 8 }}
+{{- include "marstek.pvc" (dict "root" $ "component" "offline-endpoint" "name" (printf "%s-data" $name) "p" .persistence.data) }}
+{{- include "marstek.pvc" (dict "root" $ "component" "offline-endpoint" "name" (printf "%s-certs" $name) "p" .persistence.certs) }}
+{{- if not .hostNetwork }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+  {{- with .service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- include "marstek.serviceSpec" .service | nindent 2 }}
+  selector:
+    {{- include "marstek.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: https
+      port: 443
+      targetPort: https
+      protocol: TCP
+    - name: http
+      port: 80
+      targetPort: http
+      protocol: TCP
+    {{- if .web.expose }}
+    - name: web
+      port: {{ .web.port }}
+      targetPort: web
+      protocol: TCP
+    {{- end }}
+    {{- if .mqttProbe }}
+    - name: mqtt-probe
+      port: 8883
+      targetPort: mqtt-probe
+      protocol: TCP
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

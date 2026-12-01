@@ -1,0 +1,137 @@
+{{- with .Values.astrameter }}
+{{- if .enabled }}
+{{- $name := include "marstek.componentName" (dict "root" $ "component" "astrameter") }}
+{{- $ctx := dict "root" $ "component" "astrameter" }}
+{{- if and (not .config) (not .existingSecret) }}
+{{- fail "astrameter: set astrameter.config (config.ini contents) or astrameter.existingSecret" }}
+{{- end }}
+{{- if not .existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+type: Opaque
+stringData:
+  config.ini: |
+    {{- .config | nindent 4 }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  # hostNetwork ports and the RWO volume cannot be shared by two pods.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "marstek.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "marstek.selectorLabels" $ctx | nindent 8 }}
+      annotations:
+        checksum/config: {{ .config | sha256sum }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- if .hostNetwork }}
+      hostNetwork: true
+      dnsPolicy: ClusterFirstWithHostNet
+      {{- end }}
+      {{- include "marstek.podCommon" (dict "root" $ "cfg" .) | nindent 6 }}
+      initContainers:
+        - name: seed-config
+          {{- include "marstek.containerCommon" . | nindent 10 }}
+          command:
+            - sh
+            - -c
+            - |
+              if [ "$OVERWRITE" = "true" ] || [ ! -s /app/config/config.ini ]; then
+                cp /seed/config.ini /app/config/config.ini
+                echo "config.ini seeded from Secret"
+              fi
+          env:
+            - name: OVERWRITE
+              value: {{ .overwrite | quote }}
+          volumeMounts:
+            - name: seed
+              mountPath: /seed
+              readOnly: true
+            - name: config
+              mountPath: /app/config
+      containers:
+        - name: astrameter
+          {{- include "marstek.containerCommon" . | nindent 10 }}
+          command: [astrameter, -c, /app/config/config.ini]
+          env:
+            - name: LOG_LEVEL
+              value: {{ .logLevel | quote }}
+            {{- with .extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: {{ .webPort }}
+              protocol: TCP
+            - name: ct-udp
+              containerPort: 12345
+              protocol: UDP
+          {{- if .probes.enabled }}
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+          {{- end }}
+          volumeMounts:
+            - name: config
+              mountPath: /app/config
+      volumes:
+        - name: seed
+          secret:
+            secretName: {{ default $name .existingSecret }}
+            items:
+              - key: {{ ternary .existingSecretKey "config.ini" (not (empty .existingSecret)) }}
+                path: config.ini
+        {{- include "marstek.pvcVolume" (dict "volume" "config" "name" $name "p" .persistence) | nindent 8 }}
+{{- include "marstek.pvc" (dict "root" $ "component" "astrameter" "name" $name "p" .persistence) }}
+{{- if .service.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+  {{- with .service.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  type: {{ .service.type }}
+  selector:
+    {{- include "marstek.selectorLabels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ .webPort }}
+      targetPort: http
+      protocol: TCP
+{{- end }}
+{{- end }}
+{{- end }}

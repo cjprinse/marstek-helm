@@ -1,0 +1,27 @@
+apiVersion: v2
+name: marstek
+description: >-
+  Self-hosted companions for Marstek (Hame) home batteries: AstraMeter, the
+  Marstek offline endpoint, hm2mqtt, hame-relay, Mosquitto and marsemu.
+type: application
+# Set by cocogitto on release (see cog.toml); do not edit by hand.
+version: 0.0.0
+kubeVersion: ">=1.25.0-0"
+home: https://github.com/cjprinse/marstek-helm
+sources:
+  - https://github.com/cjprinse/marstek-helm
+  - https://github.com/tomquist/AstraMeter
+  - https://github.com/sphings79/Marstek-offline-endpoint
+  - https://github.com/tomquist/hm2mqtt
+  - https://github.com/tomquist/hame-relay
+  - https://github.com/tomquist/marsemu
+keywords:
+  - marstek
+  - hame
+  - battery
+  - home-assistant
+  - mqtt
+  - smart-meter
+maintainers:
+  - name: cjprinse
+    url: https://github.com/cjprinse

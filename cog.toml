@@ -1,0 +1,19 @@
+# cocogitto: https://docs.cocogitto.io
+# Releases are cut manually via the "Release" workflow (or `cog bump --auto` locally).
+tag_prefix = "v"
+branch_whitelist = ["main"]
+ignore_merge_commits = true
+
+pre_bump_hooks = [
+  "sed -i.bak -E 's/^version: .*/version: {{version}}/' charts/marstek/Chart.yaml && rm -f charts/marstek/Chart.yaml.bak",
+  "helm lint charts/marstek -f charts/marstek/ci/default-values.yaml",
+]
+post_bump_hooks = []
+
+[changelog]
+path = "CHANGELOG.md"
+template = "remote"
+remote = "github.com"
+owner = "cjprinse"
+repository = "marstek-helm"
+authors = []

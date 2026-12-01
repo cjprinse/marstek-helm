@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  HELM_VERSION: v4.3.2
+  COG_VERSION: 7.0.0
+  KUBECONFORM_VERSION: v0.8.0
+  UNITTEST_VERSION: v1.3.0
+
+jobs:
+  commits:
+    name: Conventional commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - name: Install cocogitto
+        run: |
+          curl -fsSL "https://github.com/cocogitto/cocogitto/releases/download/${COG_VERSION}/cocogitto-${COG_VERSION}-x86_64-unknown-linux-musl.tar.gz" \
+            | sudo tar xz -C /usr/local/bin --strip-components=1 x86_64-unknown-linux-musl/cog
+      - name: Check commit messages
+        run: |
+          if git describe --tags --abbrev=0 >/dev/null 2>&1; then
+            cog check --from-latest-tag
+          else
+            cog check
+          fi
+
+  chart:
+    name: Lint and test chart
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v5
+        with:
+          version: ${{ env.HELM_VERSION }}
+      - name: Install helm-unittest and kubeconform
+        run: |
+          helm plugin install https://github.com/helm-unittest/helm-unittest.git --version "${UNITTEST_VERSION}" --verify=false
+          curl -fsSL "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz" \
+            | sudo tar xz -C /usr/local/bin kubeconform
+      - name: Lint
+        run: |
+          for f in charts/marstek/ci/*-values.yaml; do
+            helm lint --strict charts/marstek -f "$f"
+          done
+      - name: Unit tests
+        run: helm unittest charts/marstek
+      - name: Validate rendered manifests
+        run: |
+          for f in charts/marstek/ci/*-values.yaml; do
+            echo "::group::$f"
+            helm template ci charts/marstek -f "$f" | kubeconform -strict -summary
+            echo "::endgroup::"
+          done
