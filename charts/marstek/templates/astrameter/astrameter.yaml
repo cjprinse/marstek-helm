@@ -5,6 +5,18 @@
 {{- if and (not .config) (not .existingSecret) }}
 {{- fail "astrameter: set astrameter.config (config.ini contents) or astrameter.existingSecret" }}
 {{- end }}
+{{- $scripts := $.Files.Glob "files/astrameter/scripts/*" }}
+{{- if $scripts }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-scripts
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+data:
+  {{- ($scripts).AsConfig | nindent 2 }}
+---
+{{- end }}
 {{- if not .existingSecret }}
 apiVersion: v1
 kind: Secret
@@ -38,6 +50,9 @@ spec:
         {{- include "marstek.selectorLabels" $ctx | nindent 8 }}
       annotations:
         checksum/config: {{ .config | sha256sum }}
+        {{- if $scripts }}
+        checksum/scripts: {{ ($scripts).AsConfig | sha256sum }}
+        {{- end }}
         {{- with .podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -102,6 +117,11 @@ spec:
           volumeMounts:
             - name: config
               mountPath: /app/config
+            {{- if $scripts }}
+            - name: scripts
+              mountPath: /scripts
+              readOnly: true
+            {{- end }}
       volumes:
         - name: seed
           secret:
@@ -110,6 +130,12 @@ spec:
               - key: {{ ternary .existingSecretKey "config.ini" (not (empty .existingSecret)) }}
                 path: config.ini
         {{- include "marstek.pvcVolume" (dict "volume" "config" "name" $name "p" .persistence) | nindent 8 }}
+        {{- if $scripts }}
+        - name: scripts
+          configMap:
+            name: {{ $name }}-scripts
+            defaultMode: 0755
+        {{- end }}
 {{- include "marstek.pvc" (dict "root" $ "component" "astrameter" "name" $name "p" .persistence) }}
 {{- if .service.enabled }}
 ---

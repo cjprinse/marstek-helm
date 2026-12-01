@@ -47,3 +47,16 @@ tests:
       - equal:
           path: spec.template.spec.initContainers[0].env[0].value
           value: "true"
+  - it: mounts the bundled scripts under /scripts
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content: {name: scripts, mountPath: /scripts, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: scripts, configMap: {name: RELEASE-NAME-marstek-astrameter-scripts, defaultMode: 0755}}
+  - it: ships the scripts in a ConfigMap
+    documentSelector: {path: kind, value: ConfigMap}
+    asserts:
+      - exists: {path: 'data["power_p1.py"]'}
