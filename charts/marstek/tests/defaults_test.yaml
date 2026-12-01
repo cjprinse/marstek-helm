@@ -14,7 +14,6 @@ tests:
       - templates/hm2mqtt/hm2mqtt.yaml
       - templates/hame-relay/hame-relay.yaml
       - templates/mosquitto/mosquitto.yaml
-      - templates/marsemu/marsemu.yaml
     asserts:
       - hasDocuments:
           count: 0

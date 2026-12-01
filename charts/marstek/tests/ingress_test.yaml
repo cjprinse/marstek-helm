@@ -1,0 +1,76 @@
+suite: ingress
+values:
+  - ../ci/default-values.yaml
+tests:
+  - it: renders no Ingress by default
+    templates:
+      - templates/astrameter/astrameter.yaml
+      - templates/offline-endpoint/offline-endpoint.yaml
+    asserts:
+      - containsDocument: {kind: Ingress, apiVersion: networking.k8s.io/v1}
+        not: true
+  - it: exposes the AstraMeter dashboard and creates its Service
+    template: templates/astrameter/astrameter.yaml
+    set:
+      astrameter.ingress:
+        enabled: true
+        className: nginx
+        annotations: {a: b}
+        hosts:
+          - host: astra.lan
+        tls:
+          - secretName: astra-tls
+            hosts: [astra.lan]
+    asserts:
+      - containsDocument: {kind: Service, apiVersion: v1, name: RELEASE-NAME-marstek-astrameter}
+      - equal: {path: spec.ingressClassName, value: nginx}
+        documentSelector: {path: kind, value: Ingress}
+      - equal: {path: metadata.annotations.a, value: b}
+        documentSelector: {path: kind, value: Ingress}
+      - equal:
+          path: spec.rules
+          value:
+            - host: astra.lan
+              http:
+                paths:
+                  - path: /
+                    pathType: Prefix
+                    backend:
+                      service:
+                        name: RELEASE-NAME-marstek-astrameter
+                        port: {name: http}
+        documentSelector: {path: kind, value: Ingress}
+      - equal: {path: spec.tls[0].secretName, value: astra-tls}
+        documentSelector: {path: kind, value: Ingress}
+  - it: fails without hosts
+    template: templates/astrameter/astrameter.yaml
+    set:
+      astrameter.ingress.enabled: true
+    asserts:
+      - failedTemplate:
+          errorPattern: "astrameter: ingress.hosts must not be empty"
+  - it: routes the offline endpoint to the web port
+    template: templates/offline-endpoint/offline-endpoint.yaml
+    set:
+      offlineEndpoint.ingress:
+        enabled: true
+        hosts:
+          - host: marstek.lan
+            paths:
+              - path: /ui
+                pathType: Exact
+    documentSelector: {path: kind, value: Ingress}
+    asserts:
+      - equal: {path: spec.rules[0].http.paths[0].path, value: /ui}
+      - equal: {path: spec.rules[0].http.paths[0].pathType, value: Exact}
+      - equal: {path: spec.rules[0].http.paths[0].backend.service.port.name, value: web}
+  - it: refuses an offline endpoint ingress on the host network
+    template: templates/offline-endpoint/offline-endpoint.yaml
+    set:
+      offlineEndpoint.hostNetwork: true
+      offlineEndpoint.ingress:
+        enabled: true
+        hosts: [{host: marstek.lan}]
+    asserts:
+      - failedTemplate:
+          errorPattern: "offlineEndpoint: ingress needs web.expose=true and hostNetwork=false"

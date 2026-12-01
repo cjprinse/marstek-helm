@@ -161,3 +161,54 @@ externalTrafficPolicy: {{ .externalTrafficPolicy }}
 {{- fail "hm2mqtt.mqtt.brokerUrl is required (or enable mosquitto)" }}
 {{- end }}
 {{- end }}
+
+{{/*
+Ingress for a component's HTTP port, rendered only when ingress.enabled.
+Usage: include "marstek.ingress" (dict "root" $ "component" "x" "name" "x" "port" "http" "ingress" .Values.x.ingress)
+*/}}
+{{- define "marstek.ingress" -}}
+{{- $name := .name }}
+{{- $port := .port }}
+{{- $ctx := dict "root" .root "component" .component }}
+{{- with .ingress }}
+{{- if .enabled }}
+{{- if not .hosts }}
+{{- fail (printf "%s: ingress.hosts must not be empty when ingress.enabled is true" $ctx.component) }}
+{{- end }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+  {{- with .annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- with .className }}
+  ingressClassName: {{ . }}
+  {{- end }}
+  {{- with .tls }}
+  tls:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+  rules:
+    {{- range .hosts }}
+    - host: {{ .host | quote }}
+      http:
+        paths:
+          {{- range (default (list (dict "path" "/")) .paths) }}
+          - path: {{ default "/" .path }}
+            pathType: {{ default "Prefix" .pathType }}
+            backend:
+              service:
+                name: {{ $name }}
+                port:
+                  name: {{ $port }}
+          {{- end }}
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

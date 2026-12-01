@@ -10,7 +10,6 @@ Every component can be switched on or off.
 | [hm2mqtt](https://github.com/tomquist/hm2mqtt) | off | Battery data and controls as Home Assistant entities over MQTT |
 | [hame-relay](https://github.com/tomquist/hame-relay) | off | Bridges the Marstek cloud and your MQTT broker, so the app keeps working |
 | Mosquitto | off | MQTT broker, if you do not have one |
-| [marsemu](https://github.com/tomquist/marsemu) | off | Runs real Marstek firmware in an emulator, for testing |
 
 Device setup over Bluetooth (MQTT, meter IP, local API) is done in the browser with
 [hmjs](https://tomquist.github.io/hmjs/); it needs no server.

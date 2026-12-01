@@ -137,7 +137,7 @@ spec:
             defaultMode: 0755
         {{- end }}
 {{- include "marstek.pvc" (dict "root" $ "component" "astrameter" "name" $name "p" .persistence) }}
-{{- if .service.enabled }}
+{{- if or .service.enabled .ingress.enabled }}
 ---
 apiVersion: v1
 kind: Service
@@ -159,5 +159,6 @@ spec:
       targetPort: http
       protocol: TCP
 {{- end }}
+{{- include "marstek.ingress" (dict "root" $ "component" "astrameter" "name" $name "port" "http" "ingress" .ingress) }}
 {{- end }}
 {{- end }}

@@ -51,6 +51,20 @@ astrameter:
     enabled: false
     type: ClusterIP
     annotations: {}
+  # Ingress for the dashboard (creates the Service as well). The dashboard has
+  # no authentication: add it via annotations of your ingress controller.
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    # - host: example.lan
+    #   paths:
+    #     - path: /
+    #       pathType: Prefix
+    hosts: []
+    # - secretName: example-tls
+    #   hosts: [example.lan]
+    tls: []
   probes:
     enabled: true
   extraEnv: []
@@ -96,6 +110,21 @@ offlineEndpoint:
     loadBalancerIP: ""
     externalTrafficPolicy: ""
     annotations: {}
+  # Ingress for the web interface (needs web.expose and no hostNetwork). The
+  # backend speaks HTTPS: set the matching annotation for your controller, e.g.
+  # nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+  ingress:
+    enabled: false
+    className: ""
+    annotations: {}
+    # - host: example.lan
+    #   paths:
+    #     - path: /
+    #       pathType: Prefix
+    hosts: []
+    # - secretName: example-tls
+    #   hosts: [example.lan]
+    tls: []
   persistence:
     data:
       enabled: true
@@ -231,36 +260,6 @@ mosquitto:
     storageClass: ""
     accessModes: [ReadWriteOnce]
     size: 256Mi
-  resources: {}
-  podAnnotations: {}
-  podSecurityContext: {}
-  securityContext: {}
-  nodeSelector: {}
-  tolerations: []
-  affinity: {}
-
-# -----------------------------------------------------------------------------
-# marsemu: runs real Marstek firmware in an emulator (testing only). It ships no
-# firmware: put your own images on the firmware volume.
-# https://github.com/tomquist/marsemu
-# -----------------------------------------------------------------------------
-marsemu:
-  enabled: false
-  image:
-    repository: ghcr.io/tomquist/marsemu
-    # The project only publishes a moving "main" tag.
-    tag: main
-    pullPolicy: Always
-  # Arguments for `marsemu`, run in /firmware.
-  args: [ui, --host, 0.0.0.0]
-  firmware:
-    existingClaim: ""
-    storageClass: ""
-    accessModes: [ReadWriteOnce]
-    size: 1Gi
-  service:
-    type: ClusterIP
-    annotations: {}
   resources: {}
   podAnnotations: {}
   podSecurityContext: {}

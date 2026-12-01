@@ -3,11 +3,25 @@ astrameter:
   existingSecret: astrameter-config
   service:
     enabled: true
+  ingress:
+    enabled: true
+    className: nginx
+    hosts:
+      - host: astrameter.example.lan
+    tls:
+      - secretName: astrameter-tls
+        hosts: [astrameter.example.lan]
 offlineEndpoint:
   mqttProbe: true
   service:
     loadBalancerIP: 192.168.1.60
     externalTrafficPolicy: Local
+  ingress:
+    enabled: true
+    annotations:
+      nginx.ingress.kubernetes.io/backend-protocol: HTTPS
+    hosts:
+      - host: marstek.example.lan
 hm2mqtt:
   enabled: true
   mqtt:
@@ -30,5 +44,3 @@ mosquitto:
   enabled: true
   auth:
     passwords: "hm2mqtt:$7$101$dummy"
-marsemu:
-  enabled: true

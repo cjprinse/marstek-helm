@@ -132,7 +132,3 @@ def main(argv: list[str] | None = None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
-
-Vanaf een machine die p1-ser2sock.house kan bereiken, test je het zo:
-python3 p1_power.py                                  # 1 of 3 regels in watt
-python3 p1_power.py --host 192.168.1.x --port 10000  # bij een ander adres

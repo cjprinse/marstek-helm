@@ -117,5 +117,9 @@ spec:
       protocol: TCP
     {{- end }}
 {{- end }}
+{{- if and .ingress.enabled (or .hostNetwork (not .web.expose)) }}
+{{- fail "offlineEndpoint: ingress needs web.expose=true and hostNetwork=false" }}
+{{- end }}
+{{- include "marstek.ingress" (dict "root" $ "component" "offline-endpoint" "name" $name "port" "web" "ingress" .ingress) }}
 {{- end }}
 {{- end }}
