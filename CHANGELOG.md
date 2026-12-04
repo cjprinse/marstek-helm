@@ -2,6 +2,17 @@
 All notable changes to this project will be documented in this file. See [conventional commits](https://www.conventionalcommits.org/) for commit guidelines.
 
 - - -
+## [v0.3.0](https://github.com/cjprinse/marstek-helm/compare/dc2ca27e53bc45523001c8d85489bca947222ad9..v0.3.0) - 2026-12-04
+#### Features
+- use mqtt for p1 readings - ([952e2b2](https://github.com/cjprinse/marstek-helm/commit/952e2b2eff5b4ae79b3f1abcf2d88716026a0d16)) - Christ-Jan Prinse
+- remove marsemu - ([f5f4f96](https://github.com/cjprinse/marstek-helm/commit/f5f4f96f3456f277cda63a32c26df449c7a47d15)) - Christ-Jan Prinse
+- ignore values filesadd power_p1 script - ([d5791f6](https://github.com/cjprinse/marstek-helm/commit/d5791f6914113b9f0b23f0c6deb4f4f397f4ba2f)) - Christ-Jan Prinse
+#### Miscellaneous Chores
+- ignore values files - ([0fd54ba](https://github.com/cjprinse/marstek-helm/commit/0fd54ba643fd6c95dbbbae9b250adb0cc90d6e7c)) - Christ-Jan Prinse
+- ignore values files - ([dc2ca27](https://github.com/cjprinse/marstek-helm/commit/dc2ca27e53bc45523001c8d85489bca947222ad9)) - Christ-Jan Prinse
+
+- - -
+
 ## [v0.2.0](https://github.com/cjprinse/marstek-helm/compare/1e1d3ae60dee434cbf11e9d483cf51292acda7f4..v0.2.0) - 2026-12-01
 #### Miscellaneous Chores
 - optimize cog - ([1e1d3ae](https://github.com/cjprinse/marstek-helm/commit/1e1d3ae60dee434cbf11e9d483cf51292acda7f4)) - Christ-Jan Prinse
