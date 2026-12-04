@@ -6,6 +6,7 @@ Every component can be switched on or off.
 | Component | Default | What it does |
 |---|---|---|
 | [AstraMeter](https://github.com/tomquist/AstraMeter) | on | Emulates a smart meter (CT002/CT003, Shelly) so the battery follows your own grid measurement |
+| p1-mqtt | off | Streams a P1 (DSMR) meter from ser2sock to MQTT, one JSON message per telegram, for AstraMeter's `[MQTT]` powermeter |
 | [Marstek offline endpoint](https://github.com/sphings79/Marstek-offline-endpoint) | on | Answers the Venus telemetry upload and time request, so it keeps working without the Marstek cloud |
 | [hm2mqtt](https://github.com/tomquist/hm2mqtt) | off | Battery data and controls as Home Assistant entities over MQTT |
 | [hame-relay](https://github.com/tomquist/hame-relay) | off | Bridges the Marstek cloud and your MQTT broker, so the app keeps working |

@@ -11,6 +11,13 @@ astrameter:
     tls:
       - secretName: astrameter-tls
         hosts: [astrameter.example.lan]
+p1Mqtt:
+  enabled: true
+  p1:
+    host: p1-ser2sock.example.lan
+  mqtt:
+    username: p1-mqtt
+    password: dummy
 offlineEndpoint:
   mqttProbe: true
   service:

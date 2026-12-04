@@ -1,0 +1,152 @@
+suite: p1-mqtt
+templates:
+  - templates/p1-mqtt/p1-mqtt.yaml
+values:
+  - ../ci/default-values.yaml
+set:
+  p1Mqtt.enabled: true
+  p1Mqtt.p1.host: p1-ser2sock.example.lan
+  p1Mqtt.mqtt.host: mosquitto.example.lan
+tests:
+  - it: renders nothing when disabled
+    set:
+      p1Mqtt.enabled: false
+    asserts:
+      - hasDocuments:
+          count: 0
+  - it: renders a ConfigMap with the script, a Deployment and no Service
+    asserts:
+      - hasDocuments:
+          count: 2
+      - containsDocument: {kind: Service, apiVersion: v1}
+        not: true
+      - containsDocument: {kind: ConfigMap, apiVersion: v1, name: RELEASE-NAME-marstek-p1-mqtt-script, any: true}
+      - containsDocument: {kind: Deployment, apiVersion: apps/v1, name: RELEASE-NAME-marstek-p1-mqtt, any: true}
+  - it: ships p1_mqtt.py in the ConfigMap
+    documentSelector: {path: kind, value: ConfigMap}
+    asserts:
+      - exists:
+          path: 'data["p1_mqtt.py"]'
+      - matchRegex:
+          path: 'data["p1_mqtt.py"]'
+          pattern: "def extract_telegrams"
+  - it: runs the script with the expected env
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal: {path: spec.replicas, value: 1}
+      - equal: {path: spec.strategy.type, value: Recreate}
+      - notExists: {path: spec.template.spec.hostNetwork}
+      - equal:
+          path: 'spec.template.spec.containers[0].command'
+          value: [python3, /app/p1_mqtt.py]
+      - equal:
+          path: 'spec.template.spec.containers[0].image'
+          value: ghcr.io/tomquist/astrameter:2.5.0
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: P1_HOST, value: p1-ser2sock.example.lan}
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: P1_PORT, value: "10000"}
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: MQTT_HOST, value: mosquitto.example.lan}
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: MQTT_PORT, value: "1883"}
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: MQTT_TOPIC, value: p1/power}
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: P1_STALE_SECONDS, value: "15"}
+      - notContains:
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: MQTT_USERNAME}
+          any: true
+  - it: mounts the script into /app without hiding the image's venv
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: 'spec.template.spec.containers[0].volumeMounts'
+          content: {name: script, mountPath: /app/p1_mqtt.py, subPath: p1_mqtt.py, readOnly: true}
+      - contains:
+          path: spec.template.spec.volumes
+          content: {name: script, configMap: {name: RELEASE-NAME-marstek-p1-mqtt-script}}
+  - it: restarts the pod when the script changes
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex:
+          path: 'spec.template.metadata.annotations["checksum/script"]'
+          pattern: "^[0-9a-f]{64}$"
+  - it: checks the age of /tmp/healthy, unless probes are off
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - matchRegex:
+          path: 'spec.template.spec.containers[0].livenessProbe.exec.command[2]'
+          pattern: "getmtime\\('/tmp/healthy'\\) > 30"
+  - it: has no liveness probe when probes are off
+    set:
+      p1Mqtt.probes.enabled: false
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - notExists:
+          path: 'spec.template.spec.containers[0].livenessProbe'
+  - it: puts credentials in a Secret, not in the Deployment
+    set:
+      p1Mqtt.mqtt.username: p1-user
+      p1Mqtt.mqtt.password: placeholder
+    asserts:
+      - containsDocument: {kind: Secret, apiVersion: v1, name: RELEASE-NAME-marstek-p1-mqtt, any: true}
+      - equal:
+          path: stringData
+          value: {username: p1-user, password: placeholder}
+        documentSelector: {path: kind, value: Secret}
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content:
+            name: MQTT_PASSWORD
+            valueFrom: {secretKeyRef: {name: RELEASE-NAME-marstek-p1-mqtt, key: password}}
+        documentSelector: {path: kind, value: Deployment}
+  - it: reads credentials from an existing Secret
+    set:
+      p1Mqtt.mqtt.existingSecret: mqtt-creds
+    asserts:
+      - containsDocument: {kind: Secret, apiVersion: v1}
+        not: true
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content:
+            name: MQTT_USERNAME
+            valueFrom: {secretKeyRef: {name: mqtt-creds, key: username}}
+        documentSelector: {path: kind, value: Deployment}
+  - it: can use its own image
+    set:
+      p1Mqtt.image.repository: example.lan/p1
+      p1Mqtt.image.tag: "1.0"
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - equal:
+          path: 'spec.template.spec.containers[0].image'
+          value: example.lan/p1:1.0
+  - it: defaults to the in-chart Mosquitto
+    set:
+      p1Mqtt.mqtt.host: ""
+      mosquitto.enabled: true
+    documentSelector: {path: kind, value: Deployment}
+    asserts:
+      - contains:
+          path: 'spec.template.spec.containers[0].env'
+          content: {name: MQTT_HOST, value: RELEASE-NAME-marstek-mosquitto}
+  - it: fails without a P1 host
+    set:
+      p1Mqtt.p1.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "set p1Mqtt.p1.host"
+  - it: fails without an MQTT host
+    set:
+      p1Mqtt.mqtt.host: ""
+    asserts:
+      - failedTemplate:
+          errorPattern: "set p1Mqtt.mqtt.host"

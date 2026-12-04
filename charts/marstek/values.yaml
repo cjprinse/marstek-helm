@@ -79,6 +79,74 @@ astrameter:
   affinity: {}
 
 # -----------------------------------------------------------------------------
+# p1-mqtt: keeps one connection to a P1 (DSMR) meter exposed by ser2sock and
+# publishes the net power per phase to MQTT for every telegram (~1 s on DSMR 5).
+# AstraMeter reads it with its [MQTT] powermeter, which waits for each new
+# reading instead of polling a script:
+#
+#   [MQTT]
+#   BROKER = mosquitto.house
+#   PORT = 1883
+#   TOPIC = p1/power
+#   JSON_PATHS = $.l1, $.l2, $.l3
+#
+# Payload, in watts (import positive, export negative), QoS 0, not retained:
+#   {"l1": 10, "l2": -78, "l3": 63, "total": -5, "ts": "2026-12-04T09:56:59Z"}
+# Availability: "<topic>/status" is "online"/"offline" (retained, Last Will).
+# -----------------------------------------------------------------------------
+p1Mqtt:
+  enabled: false
+  # Empty fields fall back to astrameter.image: that image ships paho-mqtt.
+  image:
+    repository: ""
+    tag: ""
+    pullPolicy: ""
+  p1:
+    # ser2sock host and port that stream the P1 telegrams.
+    host: ""
+    port: 10000
+  mqtt:
+    # Defaults to the in-chart Mosquitto when that is enabled.
+    host: ""
+    port: 1883
+    topic: p1/power
+    clientId: p1-mqtt
+    username: ""
+    password: ""
+    # Existing Secret with the username and password.
+    existingSecret: ""
+    usernameKey: username
+    passwordKey: password
+  # DEBUG also logs skipped (cut-off or bad CRC) telegrams.
+  logLevel: INFO
+  # Reconnect to ser2sock when no valid telegram arrived for this many seconds.
+  staleSeconds: 15
+  # Liveness: restart when nothing was published for ~30 s.
+  probes:
+    enabled: true
+  extraEnv: []
+  resources:
+    requests:
+      cpu: 10m
+      memory: 32Mi
+    limits:
+      memory: 96Mi
+  podAnnotations: {}
+  # The AstraMeter image runs as the system user "astra" (uid/gid 999).
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 999
+    runAsGroup: 999
+  securityContext:
+    allowPrivilegeEscalation: false
+    readOnlyRootFilesystem: true
+    capabilities:
+      drop: [ALL]
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# -----------------------------------------------------------------------------
 # Marstek offline endpoint: answers the telemetry upload and time request of a
 # Marstek Venus, so the firmware stops resetting its network chip (v150) or
 # rebooting (v151) when the cloud is unreachable. Point DNS for

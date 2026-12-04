@@ -10,3 +10,4 @@
 .vscode/
 ci/
 tests/
+__pycache__/

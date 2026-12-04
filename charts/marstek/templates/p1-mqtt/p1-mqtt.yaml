@@ -1,0 +1,139 @@
+{{- with .Values.p1Mqtt }}
+{{- if .enabled }}
+{{- $name := include "marstek.componentName" (dict "root" $ "component" "p1-mqtt") }}
+{{- $ctx := dict "root" $ "component" "p1-mqtt" }}
+{{- if not .p1.host }}
+{{- fail "p1Mqtt: set p1Mqtt.p1.host (the ser2sock host)" }}
+{{- end }}
+{{- $mqttHost := .mqtt.host }}
+{{- if and (not $mqttHost) $.Values.mosquitto.enabled }}
+{{- $mqttHost = include "marstek.componentName" (dict "root" $ "component" "mosquitto") }}
+{{- end }}
+{{- if not $mqttHost }}
+{{- fail "p1Mqtt: set p1Mqtt.mqtt.host (or enable mosquitto)" }}
+{{- end }}
+{{- /* Same image as AstraMeter (it ships paho-mqtt) unless set explicitly. */}}
+{{- $image := dict
+      "repository" (default $.Values.astrameter.image.repository .image.repository)
+      "tag" (default $.Values.astrameter.image.tag .image.tag)
+      "pullPolicy" (default $.Values.astrameter.image.pullPolicy .image.pullPolicy) }}
+{{- $container := merge (dict "image" $image) (omit . "image") }}
+{{- $script := $.Files.Glob "files/p1-mqtt/*" }}
+{{- $secretName := default $name .mqtt.existingSecret }}
+{{- $hasCreds := or .mqtt.existingSecret .mqtt.username .mqtt.password }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ $name }}-script
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+data:
+  {{- ($script).AsConfig | nindent 2 }}
+---
+{{- if and (not .mqtt.existingSecret) (or .mqtt.username .mqtt.password) }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+type: Opaque
+stringData:
+  {{ .mqtt.usernameKey }}: {{ .mqtt.username | quote }}
+  {{ .mqtt.passwordKey }}: {{ .mqtt.password | quote }}
+---
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "marstek.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  # Two publishers would interleave readings on the same topic.
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "marstek.selectorLabels" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "marstek.selectorLabels" $ctx | nindent 8 }}
+      annotations:
+        checksum/script: {{ ($script).AsConfig | sha256sum }}
+        {{- with .podAnnotations }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+    spec:
+      {{- include "marstek.podCommon" (dict "root" $ "cfg" .) | nindent 6 }}
+      containers:
+        - name: p1-mqtt
+          {{- include "marstek.containerCommon" $container | nindent 10 }}
+          command: [python3, /app/p1_mqtt.py]
+          env:
+            - name: P1_HOST
+              value: {{ .p1.host | quote }}
+            - name: P1_PORT
+              value: {{ .p1.port | quote }}
+            - name: MQTT_HOST
+              value: {{ $mqttHost | quote }}
+            - name: MQTT_PORT
+              value: {{ .mqtt.port | quote }}
+            - name: MQTT_TOPIC
+              value: {{ .mqtt.topic | quote }}
+            - name: MQTT_CLIENT_ID
+              value: {{ .mqtt.clientId | quote }}
+            {{- if $hasCreds }}
+            - name: MQTT_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ .mqtt.usernameKey }}
+            - name: MQTT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secretName }}
+                  key: {{ .mqtt.passwordKey }}
+            {{- end }}
+            - name: LOG_LEVEL
+              value: {{ .logLevel | quote }}
+            - name: P1_STALE_SECONDS
+              value: {{ .staleSeconds | quote }}
+            - name: HEALTH_FILE
+              value: /tmp/healthy
+            {{- with .extraEnv }}
+            {{- toYaml . | nindent 12 }}
+            {{- end }}
+          {{- if .probes.enabled }}
+          # Healthy while a telegram was published in the last 30 s.
+          livenessProbe:
+            exec:
+              command:
+                - python3
+                - -c
+                - "import os,sys,time; sys.exit(time.time() - os.path.getmtime('/tmp/healthy') > 30)"
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 2
+          {{- end }}
+          volumeMounts:
+            # subPath: the image keeps its Python venv in /app/.venv.
+            - name: script
+              mountPath: /app/p1_mqtt.py
+              subPath: p1_mqtt.py
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: script
+          configMap:
+            name: {{ $name }}-script
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 1Mi
+{{- end }}
+{{- end }}

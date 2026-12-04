@@ -22,7 +22,7 @@ tests:
           - secretName: astra-tls
             hosts: [astra.lan]
     asserts:
-      - containsDocument: {kind: Service, apiVersion: v1, name: RELEASE-NAME-marstek-astrameter}
+      - containsDocument: {kind: Service, apiVersion: v1, name: RELEASE-NAME-marstek-astrameter, any: true}
       - equal: {path: spec.ingressClassName, value: nginx}
         documentSelector: {path: kind, value: Ingress}
       - equal: {path: metadata.annotations.a, value: b}
@@ -40,7 +40,7 @@ tests:
                         name: RELEASE-NAME-marstek-astrameter
                         port: {name: http}
         documentSelector: {path: kind, value: Ingress}
-      - equal: {path: spec.tls[0].secretName, value: astra-tls}
+      - equal: {path: 'spec.tls[0].secretName', value: astra-tls}
         documentSelector: {path: kind, value: Ingress}
   - it: fails without hosts
     template: templates/astrameter/astrameter.yaml
@@ -61,9 +61,9 @@ tests:
                 pathType: Exact
     documentSelector: {path: kind, value: Ingress}
     asserts:
-      - equal: {path: spec.rules[0].http.paths[0].path, value: /ui}
-      - equal: {path: spec.rules[0].http.paths[0].pathType, value: Exact}
-      - equal: {path: spec.rules[0].http.paths[0].backend.service.port.name, value: web}
+      - equal: {path: 'spec.rules[0].http.paths[0].path', value: /ui}
+      - equal: {path: 'spec.rules[0].http.paths[0].pathType', value: Exact}
+      - equal: {path: 'spec.rules[0].http.paths[0].backend.service.port.name', value: web}
   - it: refuses an offline endpoint ingress on the host network
     template: templates/offline-endpoint/offline-endpoint.yaml
     set:
